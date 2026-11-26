@@ -5,6 +5,7 @@ import {v2 as cloudinary} from 'cloudinary';
 import handler from '../api/index.js';
 import {seal,unseal,session,validPhotoId,sameOrigin} from '../server/security.js';
 import {defaults,validSettings,shuffle,eventSettings} from '../src/shared.js';
+import {reviewSnapshot,stages} from '../src/event-content.js';
 const secret='test-session-secret-32-characters-minimum';
 Object.assign(process.env,{CLOUDINARY_CLOUD_NAME:'unit-test',CLOUDINARY_API_KEY:'test-key',CLOUDINARY_API_SECRET:'test-secret',SESSION_SECRET:secret,ADMIN_PASSWORD:'testing-host-password-only',GUEST_CODE:'test-guest-code',APP_ORIGIN:'http://localhost:5173',EVENT_ID:'fire-water'});
 let stored=new Map(),settingsData=null,uploads=0;
@@ -44,12 +45,15 @@ test('server authorization, 300 concurrent optimized uploads, approval, delete, 
  assert.equal((await request('guest',{body:{}})).code,403);
  assert.equal((await request('upload',{body:{image,slot:1},token:guest})).code,403);
  await request('settings',{body:{...defaults,autoApprove:true},token:admin,role:'admin'});
- assert.equal((await request('upload',{body:{image,slot:1},token:guest})).code,200);assert.equal((await request('photos')).data.photos.length,1);
+ const pendingUpload=await request('upload',{body:{image,slot:1},token:guest});assert.equal(pendingUpload.code,200);assert.equal(pendingUpload.data.approved,false);assert.equal((await request('settings')).data.autoApprove,false);assert.equal((await request('photos')).data.photos.length,0);
+ const batch=reviewSnapshot(results.slice(1,4).map(r=>({id:r.data.id,approved:false})),new Set([results[2].data.id]));assert.equal((await request('moderate',{body:{ids:batch.approved,operation:'approve'}})).code,401);for(const id of batch.rejected)assert.equal((await request('moderate',{body:{id,operation:'delete'},token:admin,role:'admin'})).code,200);await request('moderate',{body:{ids:batch.approved,operation:'approve'},token:admin,role:'admin'});const reviewed=(await request('photos')).data.photos;assert.equal(reviewed.length,2);assert.ok(!reviewed.some(p=>p.id===results[2].data.id));assert.ok(!reviewed.some(p=>p.id===pendingUpload.data.id));
  for(let i=0;i<1300;i++)stored.set(`fire-water/${i.toString(16).padStart(32,'0')}/3`,{public_id:`fire-water/${i.toString(16).padStart(32,'0')}/3`,tags:['approved'],bytes:100,version:1});
  await request('moderate',{body:{id:results[1].data.id,operation:'approve'},token:admin,role:'admin'});
- const paged=await request('photos',{token:admin,role:'admin',query:{admin:'1'}});assert.equal(paged.data.photos.length,1600);
+ const paged=await request('photos',{token:admin,role:'admin',query:{admin:'1'}});assert.equal(paged.data.photos.length,1599);
 });
 
 test('setup mode never treats an anonymous visitor as a signed-in host',async()=>{const old=process.env.CLOUDINARY_API_SECRET;delete process.env.CLOUDINARY_API_SECRET;try{assert.equal((await request('photos')).code,200);assert.equal((await request('photos',{query:{admin:'1'}})).code,503);assert.equal((await request('settings',{body:defaults})).code,503);}finally{process.env.CLOUDINARY_API_SECRET=old}});
 
-test('single-event guest setup needs no code and old placeholder content is upgraded',async()=>{const old=process.env.GUEST_CODE;delete process.env.GUEST_CODE;try{assert.equal((await request('health')).data.configured,true);}finally{if(old)process.env.GUEST_CODE=old}const migrated=eventSettings({...defaults,title:'Fire & Water',tagline:'Two elements. One unforgettable night.',uploadsEnabled:false,autoApprove:true});assert.equal(migrated.title,'Amicus Parallel');assert.equal(migrated.tagline,'Fire & Ice Masquerade');assert.equal(migrated.uploadsEnabled,false);assert.equal(migrated.autoApprove,true);assert.equal(eventSettings({...defaults,description:'Host-edited description'}).description,'Host-edited description');});
+test('single-event guest setup needs no code and old placeholder content is upgraded',async()=>{const old=process.env.GUEST_CODE;delete process.env.GUEST_CODE;try{assert.equal((await request('health')).data.configured,true);}finally{if(old)process.env.GUEST_CODE=old}const migrated=eventSettings({...defaults,title:'Fire & Water',tagline:'Two elements. One unforgettable night.',uploadsEnabled:false,autoApprove:true});assert.equal(migrated.title,'Amicus Parallel');assert.equal(migrated.tagline,'Fire & Ice Masquerade');assert.equal(migrated.uploadsEnabled,false);assert.equal(migrated.autoApprove,false);assert.equal(eventSettings({...defaults,description:'Host-edited description'}).description,'Host-edited description');});
+
+test('review snapshot excludes unticked and already-live images, and does not include later arrivals',()=>{const photos=[{id:'one',approved:false},{id:'two',approved:false},{id:'live',approved:true}];const batch=reviewSnapshot(photos,new Set(['two']));photos.push({id:'arrived-later',approved:false});assert.deepEqual(batch,{approved:['one'],rejected:['two']});assert.equal(validSettings({...defaults,musicUrl:'javascript:alert(1)'}),false);assert.equal(validSettings({...defaults,musicUrl:'https://example.com/playlist'}),true);assert.equal(stages.length,3);assert.equal(stages[0].sets[0][0],'23:00 — 23:45');});

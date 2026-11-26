@@ -43,7 +43,7 @@ export default async function handler(req,res){
  const role='admin';if(body.role!=='admin'||!safeEqual(body.password,E().ADMIN_PASSWORD))throw error(401,'Incorrect code or password');
  res.setHeader('Set-Cookie',cookie('fw_'+role,role==='guest'&&guest?c.fw_guest:session(role,E().SESSION_SECRET),E().APP_ORIGIN.startsWith('https:'),role==='admin'?28800:172800));return send(200,{ok:true});}
  if(action==='logout'&&req.method==='POST'){res.setHeader('Set-Cookie',cookie('fw_admin','',E().APP_ORIGIN.startsWith('https:'),0));return send(200,{ok:true});}
- if(action==='settings'&&req.method==='GET'){const s=await settings();return send(200,s)}
+ if(action==='settings'&&req.method==='GET'){const s=await settings();return send(200,{...s,autoApprove:false})}
  if(action==='photos'&&req.method==='GET'){
  const isAdmin=req.query?.admin==='1';if(isAdmin&&!admin)throw error(401,'Sign in as host');
  const list=(await allPhotos()).filter(p=>isAdmin||p.approved);
@@ -58,10 +58,10 @@ export default async function handler(req,res){
  const metadata=await sharp(bytes,{limitInputPixels:20000000}).metadata();if(metadata.format!=='jpeg')throw error(400,'Only valid JPEG photos are accepted');
  const image=await sharp(bytes,{limitInputPixels:20000000,animated:false,failOn:'error'}).rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).jpeg({quality:76,mozjpeg:true}).toBuffer();
  const id=`${event()}/${guest.id}/${body.slot}`;
- const result=await cloudinary.uploader.upload('data:image/jpeg;base64,'+image.toString('base64'),{public_id:id,resource_type:'image',type:'authenticated',overwrite:false,tags:[event(),s.autoApprove?'approved':'pending']});
- cache.delete('photos');return send(200,{id:result.public_id,approved:s.autoApprove});}
+ const result=await cloudinary.uploader.upload('data:image/jpeg;base64,'+image.toString('base64'),{public_id:id,resource_type:'image',type:'authenticated',overwrite:false,tags:[event(),'pending']});
+ cache.delete('photos');return send(200,{id:result.public_id,approved:false});}
  if(!admin)throw error(401,'Sign in as host');
- if(action==='settings'&&req.method==='POST'){if(!validSettings(body))throw error(400,'Invalid event settings');await saveSettings(body);return send(200,{ok:true})}
+ if(action==='settings'&&req.method==='POST'){if(!validSettings(body))throw error(400,'Invalid event settings');await saveSettings({...body,autoApprove:false});return send(200,{ok:true})}
  if(action==='moderate'&&req.method==='POST'){
  const ids=body.ids||[body.id];if(!Array.isArray(ids)||!ids.length||ids.length>50||!ids.every(id=>validPhotoId(id,event())))throw error(400,'Invalid photo IDs');
  if(body.operation==='approve'){await cloudinary.uploader.add_tag('approved',ids,{type:'authenticated'});await cloudinary.uploader.remove_tag('pending',ids,{type:'authenticated'});}

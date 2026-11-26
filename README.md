@@ -5,7 +5,7 @@ A mobile-first website for Amicus Civitas’ Amicus Parallel: Fire & Ice Masquer
 ## Current verification status
 
 - Production build succeeds.
-- Eight automated tests exercise authentication, CSRF, code-free guest session creation, JPEG upload validation, 300 simultaneous requests (Cloudinary mocked), moderation, deletion, upload pause, export, listing over 1,500 photos, and offline cache replay/eviction/removal.
+- Nine automated tests exercise authentication, CSRF, code-free guest session creation, JPEG upload validation, 300 simultaneous requests (Cloudinary mocked), moderation, deletion, upload pause, export, listing over 1,500 photos, and offline cache replay/eviction/removal.
 - Desktop Chromium review completed for home, navigation, info, and the protected upload setup state.
 - Live Cloudinary storage, Vercel capacity, QR scanning on actual phones, iOS Safari, Android Chrome, and live offline slideshow acceptance still require the configured deployment. A mocked provider test is not a Cloudinary/Vercel load test.
 - No paid service, subscription, credit card, or database has been configured.
@@ -27,16 +27,16 @@ Use Node 22 or 24. `npm ci`, then `npm run dev`. The dev server defaults to loca
 ## Host guide
 
 - Open `/admin`; use the host password. Eight-hour HttpOnly, Secure, SameSite=Strict cookies protect server actions.
-- Edit provisional event details, schedule, removal text and upload/approval switches. Press **Save event settings**.
-- Manual approval is the default. Refresh the host photo list, review thumbnails, approve individually or up to 50 in a batch. Auto-approve applies only to future uploads.
+- Edit event details, removal text, the playlist HTTPS URL and the upload switch. Press **Save event settings**.
+- Photo approval is always required. In Photos to add, every pending photo starts ticked. Untick unwanted photos, then press Approve all. Checked photos enter the slideshow; unchecked photos are deleted. Uploads arriving after that review snapshot wait for the next review. Photos currently in slideshow supports removal.
 - Share the guest website or QR with attendees. Guests select up to five photos and upload directly; no event code, account, or consent checkbox is shown. A signed HttpOnly browser session is created automatically. A small removal note remains under the upload button.
 - Open `/screen` on the display computer. Full screen uses the browser API where available; on iOS use the browser's available display controls. Keep the tab visible and device awake. No autoplay audio is used.
 - The screen polls every 30 seconds. Cached lists can add up to roughly 30 seconds of discovery delay, so allow about a minute after moderation. New IDs are prioritized, followed by shuffled rotation; every fifth slide can be a three-photo collage. Each slide lasts eight seconds.
 - Removal deletes the cloud copy and requests CDN invalidation. Connected screens drop it on the next successful list refresh. The app cannot recall downloaded images, screen captures, third-party caches, or offline copies before reconnection. Never promise immediate universal revocation.
 - The slideshow saves up to 80 optimized photos in the browser cache. Offline playback covers photos successfully cached on that device. A fresh disconnected device has no images. Browser quota, private mode, low storage, browser eviction and OS suspension can limit persistence. Reconnecting purges removed IDs.
 - `/qr` prints or downloads a high-resolution QR. Generate it only from the final guest URL. Test it on an actual phone before printing.
-- Export all photo URLs as JSON, or download ZIP batches of up to 50 filtered photos. Downloads are optimized event copies; original phone-resolution files are intentionally not retained. The JSON can contain private review URLs: keep it with the host.
-- Use **Check Cloudinary usage** to inspect account-wide usage (cached five minutes). Watch the Cloudinary and Vercel dashboards during the event and pause uploads if headroom becomes low. Export and set a deletion date after the party.
+- Export all photo URLs as JSON. Downloads are optimized event copies; original phone-resolution files are intentionally not retained. The JSON can contain private review URLs: keep it with the host.
+- Use the Cloudinary dashboard to inspect account-wide usage. Watch the Cloudinary and Vercel dashboards during the event and pause uploads if headroom becomes low. Export and set a deletion date after the party.
 
 ## Free-tier estimate — not a guarantee
 
@@ -45,7 +45,7 @@ Cloudinary currently publishes 25 shared credits, not separate 25 GB storage and
 - Each client JPEG is limited to 600 KiB; both client and server resize to at most 1600 pixels on the longest side. The server re-encodes and strips metadata. Original phone images are not stored.
 - At 300 KB average, 1,500 optimized originals total about 450 MB. The accepted client-size ceiling corresponds to about 0.92 GB before server re-encoding; server output varies with image complexity. Add thumbnails/derived storage.
 - One 480px thumbnail rendition per photo is roughly 1,500 transformations, or 1.5 credits at 1,000 transformations/credit. There may be other account transformations; inspect real usage.
-- 300 guests viewing 100 thumbnails at 50 KB each is about 1.5 GB delivered. Viewing every one of 1,500 thumbnails would be about 22.5 GB before full photos, uploads, screen traffic or other projects: that is **not comfortably within** the free tier. Gallery loads 24 at a time.
+- 300 guests viewing 100 thumbnails at 50 KB each is about 1.5 GB delivered. Viewing every one of 1,500 thumbnails would be about 22.5 GB before full photos, uploads, screen traffic or other projects: that is **not comfortably within** the free tier. The public gallery has been removed; only authenticated hosts can browse photos.
 - One screen displaying a 300 KB photo every eight seconds for eight hours would deliver roughly 1.08 GB before caching. The 80-photo local cache reduces repeated downloads; a 1,500-photo rotation exceeds that cache and can download again later.
 - An ordinary one-night event with limited browsing should fit the image-credit budget with room to spare. Unlimited browsing, repeated exports, many screens, existing account usage, or abuse can exhaust it. No upgrade or credit card is required by this app. Hobby services can stop serving when included limits are reached.
 - Admin API rate limits are a separate constraint. At 1,500 photos a full list takes three paginated requests. Cache TTL is 25 seconds, shared through Vercel Runtime Cache in production; local coalescing prevents duplicate work within an instance. Cold/evicted shared-cache misses and simultaneous cache expiry can still multiply origin calls. Monitor Cloudinary API rate limits; do not run aggressive polling load tests against its free Admin API.
@@ -64,14 +64,18 @@ Settings are a small authenticated raw Cloudinary JSON asset, intended for one h
 2. Upload a real phone JPEG and supported HEIC through Safari's image decoder; unsupported formats show a conversion message. Confirm saved dimensions, bytes, and metadata stripping.
 3. Test code-free guest session creation, oversize/invalid content and direct unauthorized admin requests.
 4. Confirm pending photo IDs and URLs are absent from `/api/photos`, and unsigned Cloudinary delivery cannot retrieve them.
-5. Approve; verify automatic screen discovery. Upload with auto-approve enabled and verify again.
+5. Approve selected photos; verify automatic screen discovery and that excluded photos never appear.
 6. Keep screen playing, disconnect Wi-Fi, then reconnect. Remove a cached photo from another device; confirm it is purged on screen reconnection.
 7. Test parallel real uploads with a small disclosed test batch first; scale carefully while watching Cloudinary credits, API limits, Vercel CPU/invocations and response errors. Mock tests do not establish production throughput.
-8. Export a ZIP, pause uploads and confirm rejections, resume and retry. Open a saved QR from paper.
+8. Export JSON, pause uploads and confirm rejections, resume and retry. Open a saved QR from paper.
 9. Keep this checklist pending until performed against the live configured service. Delete test assets afterward only when authorized.
 
 ## Branding and current checks
 
 The association logo is sourced from the official Amicus Civitas website: https://www.amicuscivitas.com/ (footer asset Amicus_Logo__1_-removebg-preview.png). The downloaded CDN asset is WebP and is stored with its real .webp extension; CSS crops its transparent outer canvas without redrawing the logo. The masquerade decoration is a native SVG. The specific Fire & Ice Instagram post could not be retrieved; its date, venue and exact event artwork have not been inferred. Uploading that post will allow a precise visual match.
 
-Live backend checks previously passed nine real Cloudinary uploads (eight concurrent), pending-asset protection, approval, signed delivery, export, pause, automatic approval, and deletion/restoration. That test used a temporary standalone runner and is not part of any build command. Current guest-code/checkbox removal is covered by the updated eight local tests, including 300 mocked concurrent uploads. iOS/Android device verification remains outstanding.
+Live backend checks previously passed nine real Cloudinary uploads (eight concurrent), pending-asset protection, approval, signed delivery, export, pause, automatic approval, and deletion/restoration. That test used a temporary standalone runner and is not part of any build command. Current guest-code/checkbox removal is covered by the updated nine local tests, including 300 mocked concurrent uploads. iOS/Android device verification remains outstanding.
+
+## November 26 update
+
+Public navigation is Home, Info and More on Amicus. Info contains swipeable DJ-stage receipts and accessible text timetables; More on Amicus displays the extracted Band Night poster. Assets were cropped from host-provided Instagram screenshots. The music button remains a coming-soon control until a playlist URL is saved by the host. Admin and screen routes are deliberately absent from public navigation.
