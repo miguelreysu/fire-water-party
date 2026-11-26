@@ -37,7 +37,7 @@ export default async function handler(req,res){
  const ip=req.headers['x-forwarded-for']?.split(',')[0]||'local';
  if(action==='guest'&&req.method==='POST'){
  const s=await settings();if(!s.uploadsEnabled)throw error(403,'Uploads are paused by the host');
- res.setHeader('Set-Cookie',cookie('fw_guest',guest?c.fw_guest:session('guest',E().SESSION_SECRET),E().APP_ORIGIN.startsWith('https:'),172800));return send(200,{ok:true});}
+ const token=guest?c.fw_guest:session('guest',E().SESSION_SECRET),identity=unseal(token,E().SESSION_SECRET,'guest');const used=new Set((await allPhotos()).filter(p=>p.id.startsWith(event()+'/'+identity.id+'/')).map(p=>Number(p.id.split('/').at(-1))));const availableSlots=[0,1,2,3,4].filter(slot=>!used.has(slot));res.setHeader('Set-Cookie',cookie('fw_guest',token,E().APP_ORIGIN.startsWith('https:'),172800));return send(200,{ok:true,availableSlots});}
  if(action==='login'&&req.method==='POST'){
  if(limited('login:'+ip,20))throw error(429,'Too many attempts. Wait a minute.');
  const role='admin';if(body.role!=='admin'||!safeEqual(body.password,E().ADMIN_PASSWORD))throw error(401,'Incorrect code or password');
@@ -59,7 +59,7 @@ export default async function handler(req,res){
  const image=await sharp(bytes,{limitInputPixels:20000000,animated:false,failOn:'error'}).rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).jpeg({quality:76,mozjpeg:true}).toBuffer();
  const id=`${event()}/${guest.id}/${body.slot}`;
  const result=await cloudinary.uploader.upload('data:image/jpeg;base64,'+image.toString('base64'),{public_id:id,resource_type:'image',type:'authenticated',overwrite:false,tags:[event(),'pending']});
- cache.delete('photos');return send(200,{id:result.public_id,approved:false});}
+ await invalidate('photos');return send(200,{id:result.public_id,approved:false});}
  if(!admin)throw error(401,'Sign in as host');
  if(action==='settings'&&req.method==='POST'){if(!validSettings(body))throw error(400,'Invalid event settings');await saveSettings({...body,autoApprove:false});return send(200,{ok:true})}
  if(action==='moderate'&&req.method==='POST'){

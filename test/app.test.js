@@ -29,7 +29,7 @@ test('server authorization, 300 concurrent optimized uploads, approval, delete, 
  const jpg=await sharp({create:{width:1800,height:1200,channels:3,background:'#dd8751'}}).jpeg().toBuffer();const image='data:image/jpeg;base64,'+jpg.toString('base64');
  const guest=session('guest',secret);
  assert.equal((await request('upload',{body:{image,slot:0}})).code,401);
- const anonymous=await request('guest',{body:{}});assert.equal(anonymous.code,200);assert.match(anonymous.headers['Set-Cookie'],/fw_guest=.*HttpOnly; SameSite=Strict/);
+ const anonymous=await request('guest',{body:{}});assert.equal(anonymous.code,200);assert.deepEqual(anonymous.data.availableSlots,[0,1,2,3,4]);assert.match(anonymous.headers['Set-Cookie'],/fw_guest=.*HttpOnly; SameSite=Strict/);
  assert.equal((await request('guest',{body:{},origin:'https://evil.test'})).code,403);
  const anonymousToken=anonymous.headers['Set-Cookie'].split(';')[0].split('=')[1];const reused=await request('guest',{body:{},token:anonymousToken});assert.equal(reused.headers['Set-Cookie'].split(';')[0].split('=')[1],anonymousToken);
  assert.equal((await request('login',{body:{role:'guest',password:'anything'}})).code,401);
@@ -45,7 +45,7 @@ test('server authorization, 300 concurrent optimized uploads, approval, delete, 
  assert.equal((await request('guest',{body:{}})).code,403);
  assert.equal((await request('upload',{body:{image,slot:1},token:guest})).code,403);
  await request('settings',{body:{...defaults,autoApprove:true},token:admin,role:'admin'});
- const pendingUpload=await request('upload',{body:{image,slot:1},token:guest});assert.equal(pendingUpload.code,200);assert.equal(pendingUpload.data.approved,false);assert.equal((await request('settings')).data.autoApprove,false);assert.equal((await request('photos')).data.photos.length,0);
+ assert.deepEqual((await request('guest',{body:{},token:guest})).data.availableSlots,[0,1,2,3,4]);const pendingUpload=await request('upload',{body:{image,slot:1},token:guest});assert.equal(pendingUpload.code,200);assert.deepEqual((await request('guest',{body:{},token:guest})).data.availableSlots,[0,2,3,4]);assert.equal(pendingUpload.data.approved,false);assert.equal((await request('settings')).data.autoApprove,false);assert.equal((await request('photos')).data.photos.length,0);
  const batch=reviewSnapshot(results.slice(1,4).map(r=>({id:r.data.id,approved:false})),new Set([results[2].data.id]));assert.equal((await request('moderate',{body:{ids:batch.approved,operation:'approve'}})).code,401);for(const id of batch.rejected)assert.equal((await request('moderate',{body:{id,operation:'delete'},token:admin,role:'admin'})).code,200);await request('moderate',{body:{ids:batch.approved,operation:'approve'},token:admin,role:'admin'});const reviewed=(await request('photos')).data.photos;assert.equal(reviewed.length,2);assert.ok(!reviewed.some(p=>p.id===results[2].data.id));assert.ok(!reviewed.some(p=>p.id===pendingUpload.data.id));
  for(let i=0;i<1300;i++)stored.set(`fire-water/${i.toString(16).padStart(32,'0')}/3`,{public_id:`fire-water/${i.toString(16).padStart(32,'0')}/3`,tags:['approved'],bytes:100,version:1});
  await request('moderate',{body:{id:results[1].data.id,operation:'approve'},token:admin,role:'admin'});
